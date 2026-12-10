@@ -1,13 +1,19 @@
 # SOC-home-lab
-Hey there, 
+Hey there,
+
 One of the best ways to learn defensive security is to see an attack from both sides: launching real attack techniques and then detecting and investigating them as a defender would.
+
 In this post I walk through the lab setup, the attacks, what the logs revealed, and the detection rules and firewall controls that would stop this attack in a real environment.
 
-Lab Architecture
-Kali Linux (VM) Attacker machine 
-Windows 10 (VM)Victim machine 
-Windows Host OS Hosts the virtual machines and the Elastic SIEM 
-Elastic SIEM Log collection, detection, and investigation
+**Lab Architecture**
+
+**Kali Linux** (VM) Attacker machine 
+
+**Windows 10** (VM)Victim machine 
+
+**Windows Host** OS Hosts the virtual machines and the Elastic SIEM 
+
+**Elastic SIEM** Log collection, detection, and investigation
 
 All three systems sit on the same isolated virtual network, so no traffic touches the internet.
 
@@ -142,5 +148,47 @@ now go to fleet agents and you will see your agent online like this 
 
 now go to discovery where you can see the logs
 
-
 ---
+**Case 1**
+
+**SMB Brute-Force Attack**
+
+Attack Execution:
+
+I started by using my Kali Linux machine to perform a brute-force attack against the Windows target machine. I used Hydra, a tool designed to automate password-guessing attacks, providing it with a list of usernames, a password wordlist, and the target machine's IP address.
+
+The attack was conducted against the SMB service over TCP port 445 (which is disabled by defualt you should enable it), with the objective of identifying valid Windows credentials.
+
+open your kali maachine
+open terminal and type :
+_hydra -L users.txt -P passwords.txt smb://your_windows_ip_
+<img width="751" height="273" alt="Screenshot 2026-12-06 172431" src="https://github.com/user-attachments/assets/e58503f9-c9dd-483c-a8e1-4fa8d4f8a2a8" />
+
+note: users.txt and passwords.txt is a lists of usernames and passwords used to guess the right username and password, you can make your own or use an existed list (_/usr/share/wordlists/rockyou.txt_)
+
+**Findings**
+After completing the attack, I switched to Elastic Security to investigate the generated security events. By examining the authentication logs, I identified multiple failed login attempts originating from the Kali Linux machine's IP address.
+<img width="1300" height="803" alt="Screenshot 2026-12-10 222217" src="https://github.com/user-attachments/assets/fbf46eee-f0a4-4596-b040-9d86d6f6e424" />
+
+
+Then I identified a subsequent successful authentication event (Event ID 4624) from the same source IP.
+<img width="1398" height="295" alt="Screenshot 2026-12-06 173313" src="https://github.com/user-attachments/assets/830b580e-f5b2-47c9-8ec5-36b6303cc370" />
+
+By correlating the repeated login failures with the successful authentication, I concluded that the activity was consistent with a successful brute-force attack.
+
+You should identify the targeted user
+<img width="1053" height="262" alt="Screenshot 2026-12-10 223048" src="https://github.com/user-attachments/assets/1bf28fc0-1c18-45ea-891f-92b73b601fb2" />
+
+Following the investigation, the recommended response is to isolate the affected machine, suspend the compromised account's authentication privileges, and enforce a password reset before restoring normal access. Rather than deleting the account, I decided to retain it as a honeypot account. Any subsequent authentication attempt targeting this account, whether successful or unsuccessful, will be treated as a potential indicator of unauthorized activity and monitored through Elastic SIEM. A dedicated detection rule will be configured to generate alerts whenever such activity occurs, providing an additional layer of proactive threat detection.
+
+Security note: The honeypot account should remain disabled for authentication, unprivileged, and isolated from sensitive resources to prevent it from becoming an entry point into the environment.
+<img width="992" height="723" alt="Screenshot 2026-12-06 174026" src="https://github.com/user-attachments/assets/322717dc-7011-4456-bd31-45e03db1b733" />
+
+
+During the investigation, I noticed that the Windows machine was configured to use NTLMv1, an outdated authentication protocol that is considered cryptographically weak and vulnerable to several attacks. It is recommended to use NTLMv2 as a minimum requirement. Where possible, authentication should be migrated toward more modern mechanisms such as Kerberos, reducing reliance on legacy authentication protocols and strengthening the overall security posture of the environment.
+
+**Lessons Learned & Security Recommendations**
+
+To prevent similar attacks in the future, I recommend implementing firewall policies to restrict inbound SMB traffic (TCP/445) to authorized hosts only and block unauthorized connection attempts(through white-listing or black-listing). Additionally, enforce account lockout policies, strong password requirements, and multi-factor authentication (MFA) wherever supported. Configure SIEM detection rules to identify and alert on excessive authentication failures, such as 10 or more failed login attempts within one minute from the same source IP or for the same account, followed by monitoring for suspicious successful logins. Finally, disable SMB services on endpoints where file sharing is not required, enforce modern authentication protocols (NTLMv2/Kerberos), and enable continuous monitoring of authentication activities to improve threat detection and response.
+
+I would prefer Consider temporary source-IP blocking or rate limiting when repeated authentication failures are detected, with safeguards for legitimate users behind shared IP addresses.
