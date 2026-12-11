@@ -192,7 +192,7 @@ During the investigation, I noticed that the Windows machine was configured to u
 To prevent similar attacks in the future, I recommend implementing firewall policies to restrict inbound SMB traffic (TCP/445) to authorized hosts only and block unauthorized connection attempts(through white-listing or black-listing). Additionally, enforce account lockout policies, strong password requirements, and multi-factor authentication (MFA) wherever supported. Configure SIEM detection rules to identify and alert on excessive authentication failures, such as 10 or more failed login attempts within one minute from the same source IP or for the same account, followed by monitoring for suspicious successful logins. Finally, disable SMB services on endpoints where file sharing is not required, enforce modern authentication protocols (NTLMv2/Kerberos), and enable continuous monitoring of authentication activities to improve threat detection and response.
 
 I would prefer Consider temporary source-IP blocking or rate limiting when repeated authentication failures are detected, with safeguards for legitimate users behind shared IP addresses.
----
+...
 **case 2**
 **Malware Execution, Persistence & C2 Beaconing**
 _Malware Execution & Investigation_
@@ -203,4 +203,62 @@ I obtained a malware sample from a public GitHub repository, which I will link b
 I executed the sample inside my isolated Windows virtual machine to observe its behavior. Initially, Elastic Defend EDR detected the malware and moved it into quarantine, preventing it from executing.
 <img width="1712" height="907" alt="Screenshot 2026-12-06 202936" src="https://github.com/user-attachments/assets/1282be67-3954-45c7-83f9-a2b520b35c24" />
 
-To investigate its behavior further, I temporarily disabled Elastic Defend and executed the sample again. However, Windows Defender also detected and quarantined the malware. After temporarily disabling Windows Defender within the isolated lab, I executed the sample again to observe its activities.
+<img width="1807" height="968" alt="Screenshot 2026-12-11 120527" src="https://github.com/user-attachments/assets/778e7fad-557f-4197-bf90-93b674d5fbfa" />
+
+
+I noticed as you can see in my case Elastic Defend EDR detected the malware and moved it into quarantine, preventing its execution. And Windows Defender also detected and quarantined the sample when I temporarily disabled Elastic Defend and ran it again. Since the objective of this lab was to investigate malware behavior rather than experiment with defence evasion techniques, I decided to temporarily disable both protection solutions within the isolated VM and execute the sample again to continue the investigation.
+
+......
+
+Let's investigate, I ran the malware and the following details summarize the initially identified suspicious process, including its process ID (PID), executable name and path, associated user account and SID, and network-related information collected during the investigation.
+
+<img width="995" height="460" alt="Screenshot 2026-12-06 211610" src="https://github.com/user-attachments/assets/56752d02-70da-427a-92a7-a10e445fdc00" />
+
+and here, The process investigation identified explorer.exe as the parent process of the suspicious executable (text.exe). This indicates that the malware was launched through the Windows graphical user session, suggesting a potential user-initiated execution scenario, such as an employee unknowingly opening a malicious file, rather than execution through remote access or command-line activity.
+
+(i ran it by myself to simulate internal attack cases)
+
+<img width="1796" height="966" alt="Screenshot 2026-12-11 131740" src="https://github.com/user-attachments/assets/5722f905-9758-4428-8a45-134278d8f7ba" />
+
+After this and during the investigation, I identified that the suspicious process (text.exe) modified the Windows Registry by creating a new entry under HKCU\Software\Microsoft\Windows\CurrentVersion\Run.
+
+<img width="1775" height="912" alt="Screenshot 2026-12-06 212644" src="https://github.com/user-attachments/assets/c64ca068-fdaa-404f-8247-e8d1a531c27d" />
+
+
+The registry modification was attributed to text.exe, indicating an attempt to establish persistence and ensure the malware executes automatically when the user logs in. 
+
+<img width="950" height="232" alt="Screenshot 2026-12-06 212737" src="https://github.com/user-attachments/assets/6f48764d-6f4b-43a7-8e65-bbe1b7cd1482" />
+
+Further investigation revealed that text.exe was repeatedly communicating with an external IP address, initiating a new outbound connection approximately every 30 seconds. This recurring communication pattern raised suspicion of Command-and-Control (C2) beaconing, suggesting that the malware may have been maintaining periodic contact with its remote infrastructure.
+
+<img width="1532" height="585" alt="Screenshot 2026-12-06 213220" src="https://github.com/user-attachments/assets/6d6a76c8-1545-4c27-a1ec-922d5753047c" />
+
+here is the view from kali (heartbeat connection or beacning): 
+
+<img width="1165" height="802" alt="Screenshot 2026-12-06 213740" src="https://github.com/user-attachments/assets/1bd4baf2-f3af-470e-9b7c-59eb52551ef9" />
+(you can find the C2.py in glitch repo too)
+
+**Lessons Learned & Security Recommendations**
+
+To prevent similar infections, I recommend blocking the identified C2 IP address through outbound firewall policies, restrict unauthorized modifications to Windows startup registry keys, and use application control to prevent untrusted executables from running. Configure Elastic SIEM alerts for registry persistence, suspicious process execution, and periodic outbound connections; maintain EDR and Windows Firewall protection at all times.
+
+Indicators of Compromise (IOCs)
+
+**File name** text.exe_
+_
+**Process**  	Suspicious executable launched by explorer.exe
+
+**Registry**	_HKCU\Software\Microsoft\Windows\CurrentVersion\Run_
+
+**Behavior**	_Unauthorized registry modification_
+
+**Network**	 _192.168.234.142_
+
+**Beaconing** _Recurring outbound connections every 30 seconds to C2_
+
+**MITRE ATT&CK** 	_T1547.001 – Registry Run Keys_
+
+Use this IOCs to block the identified C2 IP address through outbound firewall policies, Remove the malware executable (_text.exe_), delete the malicious registry entry under _HKCU\Software\Microsoft\Windows\CurrentVersion\Run_, and block the identified C2 IP address through the firewall. Never disable or turn off your EDR security solution or Firewall on production systems.
+
+....
+
