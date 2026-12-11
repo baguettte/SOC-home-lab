@@ -192,3 +192,15 @@ During the investigation, I noticed that the Windows machine was configured to u
 To prevent similar attacks in the future, I recommend implementing firewall policies to restrict inbound SMB traffic (TCP/445) to authorized hosts only and block unauthorized connection attempts(through white-listing or black-listing). Additionally, enforce account lockout policies, strong password requirements, and multi-factor authentication (MFA) wherever supported. Configure SIEM detection rules to identify and alert on excessive authentication failures, such as 10 or more failed login attempts within one minute from the same source IP or for the same account, followed by monitoring for suspicious successful logins. Finally, disable SMB services on endpoints where file sharing is not required, enforce modern authentication protocols (NTLMv2/Kerberos), and enable continuous monitoring of authentication activities to improve threat detection and response.
 
 I would prefer Consider temporary source-IP blocking or rate limiting when repeated authentication failures are detected, with safeguards for legitimate users behind shared IP addresses.
+---
+**case 2**
+**Malware Execution, Persistence & C2 Beaconing**
+_Malware Execution & Investigation_
+I obtained a malware sample from a public GitHub repository, which I will link below for reference and it's also has some interesting cases, you can explore them (_https://github.com/GL1T0H/End-To-End-SOC-Home-Lab_ ).**(note: the sample used on this case you will find it on glitch repo "Case 1")** 
+<img width="1591" height="470" alt="Screenshot 2026-12-11 115215" src="https://github.com/user-attachments/assets/1a58a2c3-90ba-41d8-9465-f8307cb23eb7" />
+
+
+I executed the sample inside my isolated Windows virtual machine to observe its behavior. Initially, Elastic Defend EDR detected the malware and moved it into quarantine, preventing it from executing.
+<img width="1712" height="907" alt="Screenshot 2026-12-06 202936" src="https://github.com/user-attachments/assets/1282be67-3954-45c7-83f9-a2b520b35c24" />
+
+To investigate its behavior further, I temporarily disabled Elastic Defend and executed the sample again. However, Windows Defender also detected and quarantined the malware. After temporarily disabling Windows Defender within the isolated lab, I executed the sample again to observe its activities.
